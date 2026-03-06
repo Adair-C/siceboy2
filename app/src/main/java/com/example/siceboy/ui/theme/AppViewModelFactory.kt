@@ -1,11 +1,17 @@
 package com.example.siceboy.ui.theme
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import com.example.siceboy.data.repository.AlumnoRepository
-import com.example.siceboy.viewmodels.*
+import com.example.siceboy.viewmodels.AuthViewModel
+import com.example.siceboy.viewmodels.CalificacionesViewModel
+import com.example.siceboy.viewmodels.CargaViewModel
+import com.example.siceboy.viewmodels.KardexViewModel
+import com.example.siceboy.viewmodels.PerfilViewModel
 
 class AppViewModelFactory(
+    private val appContext: Context,
     private val repository: AlumnoRepository
 ) : ViewModelProvider.Factory {
 
@@ -13,19 +19,19 @@ class AppViewModelFactory(
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
             modelClass.isAssignableFrom(AuthViewModel::class.java) -> {
-                AuthViewModel(repository) as T
+                AuthViewModel(appContext) as T
             }
             modelClass.isAssignableFrom(PerfilViewModel::class.java) -> {
-                PerfilViewModel(repository) as T
+                PerfilViewModel(appContext, repository) as T
             }
             modelClass.isAssignableFrom(KardexViewModel::class.java) -> {
-                KardexViewModel(repository) as T
+                KardexViewModel(appContext, repository) as T
             }
             modelClass.isAssignableFrom(CargaViewModel::class.java) -> {
-                CargaViewModel(repository) as T
+                CargaViewModel(appContext, repository) as T
             }
             modelClass.isAssignableFrom(CalificacionesViewModel::class.java) -> {
-                CalificacionesViewModel(repository) as T
+                CalificacionesViewModel(appContext, repository) as T
             }
             else -> throw IllegalArgumentException("Clase ViewModel desconocida: ${modelClass.name}")
         }

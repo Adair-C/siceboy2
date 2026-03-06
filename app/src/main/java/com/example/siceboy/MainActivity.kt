@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.example.siceboy.data.AppGraph
 import com.example.siceboy.data.local.SiceboyApp
 import com.example.siceboy.screens.CalificacionFinalScreen
 import com.example.siceboy.screens.CalificacionesUnidadScreen
@@ -40,8 +41,13 @@ class MainActivity : ComponentActivity() {
 private fun AppNav() {
     val nav = rememberNavController()
     val context = LocalContext.current
-    val app = context.applicationContext as SiceboyApp
-    val factory = remember { AppViewModelFactory(app.repository) }
+
+    val factory = remember {
+        AppViewModelFactory(
+            appContext = context.applicationContext,
+            repository = AppGraph.alumnoRepository
+        )
+    }
 
     var isLoadingSession by remember { mutableStateOf(true) }
     var startDestination by remember { mutableStateOf("login") }
@@ -49,17 +55,9 @@ private fun AppNav() {
     // Auto-Login Check
     LaunchedEffect(Unit) {
         try {
-            // Usamos firstOrNull para no quedarnos pegados esperando el Flow
-            val perfilResult = app.repository.getPerfil().firstOrNull()
-
-            if (perfilResult?.isSuccess == true) {
-                val datos = perfilResult.getOrNull()
-                if (datos != null) {
-                    startDestination = "menu"
-                }
-            }
+            val perfil = AppGraph.alumnoRepository.getPerfil().firstOrNull()
+            startDestination = if (perfil != null) "menu" else "login"
         } catch (e: Exception) {
-            // Si falla la base de datos, simplemente mandamos a login
             startDestination = "login"
         } finally {
             isLoadingSession = false
@@ -67,7 +65,10 @@ private fun AppNav() {
     }
 
     if (isLoadingSession) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
             CircularProgressIndicator()
         }
     } else {
@@ -80,7 +81,9 @@ private fun AppNav() {
 
                 LaunchedEffect(st.loggedIn) {
                     if (st.loggedIn) {
-                        nav.navigate("menu") { popUpTo("login") { inclusive = true } }
+                        nav.navigate("menu") {
+                            popUpTo("login") { inclusive = true }
+                        }
                     }
                 }
 
@@ -135,7 +138,6 @@ private fun AppNav() {
 
                 LaunchedEffect(Unit) { pvm.cargarPerfil() }
 
-                // Necesitamos el lineamiento del perfil para cargar el Kardex
                 LaunchedEffect(pst.perfil) {
                     pst.perfil?.let { kvm.cargarKardex(it.lineamiento) }
                 }
@@ -161,7 +163,7 @@ private fun AppNav() {
                 )
             }
 
-            // --- CALIFICACIONES (UNIDADES Y FINALES) ---
+            // --- CALIFICACIONES (UNIDADES) ---
             composable("calificaciones") {
                 val pvm: PerfilViewModel = viewModel(factory = factory)
                 val pst by pvm.state.collectAsStateWithLifecycle()
@@ -174,8 +176,6 @@ private fun AppNav() {
                     pst.perfil?.let { cvm.cargarCalificaciones(it.modEducativo) }
                 }
 
-                // Aquí puedes decidir si mostrar una o ambas,
-                // o usar un TabRow para alternar entre CalificacionesUnidadScreen y CalificacionFinalScreen
                 CalificacionesUnidadScreen(
                     calificaciones = cst.unidades,
                     loading = cst.loading,
@@ -183,7 +183,7 @@ private fun AppNav() {
                 )
             }
 
-            // Si deseas la de Finales por separado en el menú, añade otra ruta aquí
+            // --- CALIFICACIONES FINALES ---
             composable("finales") {
                 val pvm: PerfilViewModel = viewModel(factory = factory)
                 val pst by pvm.state.collectAsStateWithLifecycle()

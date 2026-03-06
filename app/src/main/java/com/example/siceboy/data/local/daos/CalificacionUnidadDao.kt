@@ -5,11 +5,13 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.example.siceboy.data.local.pojos.CalificacionUnidadEntity
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CalificacionUnidadDao {
+
     @Query("SELECT * FROM calificaciones_unidades")
-    suspend fun getCalificacionesLocal(): List<CalificacionUnidadEntity>
+    fun getCalificacionesFlow(): Flow<List<CalificacionUnidadEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertCalificaciones(calificaciones: List<CalificacionUnidadEntity>)
