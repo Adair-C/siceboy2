@@ -85,7 +85,7 @@ class SicenetRepository(
             val xml = resp.body() ?: ""
             android.util.Log.d("SICENET_DEBUG", "XML RECIBIDO: $xml")
 
-            // MÉTODO DE EXTRACCIÓN ULTRA-ROBUSTO
+
             val raw = if (xml.contains("accesoLoginResult")) {
                 // Buscamos lo que esté entre > y < justo después del nombre del tag
                 xml.substringAfter("accesoLoginResult>").substringBefore("</")
@@ -119,29 +119,46 @@ class SicenetRepository(
                 soapAction = "\"http://tempuri.org/getAllKardexConPromedioByAlumno\"",
                 body = body
             )
-            if (!resp.isSuccessful) return Result.failure(Exception("Error HTTP ${resp.code()}"))
+
+            if (!resp.isSuccessful) {
+                return Result.failure(Exception("Error HTTP ${resp.code()}"))
+            }
 
             val xml = resp.body().orEmpty()
+
             val raw = SoapParser.extractTagValue(xml, "getAllKardexConPromedioByAlumnoResult")
                 ?: xml.substringAfter("getAllKardexConPromedioByAlumnoResult>").substringBefore("</")
 
             val jsonStr = SoapParser.unescapeXml(raw)
             android.util.Log.d("DEBUG_SICE", "JSON RECIBIDO: $jsonStr")
-            val jsonArray = JSONArray(jsonStr)
+
+            // 🔴 AQUÍ ESTABA EL ERROR: no es JSONArray directo
+            val root = JSONObject(jsonStr)
+
+            // obtenemos el array correcto
+            val jsonArray = root.optJSONArray("lstKardex")
+                ?: return Result.failure(Exception("No se encontró lstKardex en la respuesta"))
+
             val lista = mutableListOf<KardexEntity>()
 
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
-                lista.add(KardexEntity(
-                    clave = obj.optString("clvMat", obj.optString("Clave", "")),
-                    materia = obj.optString("matName", obj.optString("Materia", "")),
-                    calificacion = obj.optInt("calif", obj.optInt("Calif", 0)),
-                    acreditacion = obj.optString("acreditacion", ""),
-                    semestre = obj.optInt("semestre", 0)
-                ))
+
+                lista.add(
+                    KardexEntity(
+                        clave = obj.optString("ClvMat", obj.optString("clvMat", "")),
+                        materia = obj.optString("Materia", obj.optString("matName", "")),
+                        calificacion = obj.optInt("Calif", obj.optInt("calif", 0)),
+                        acreditacion = obj.optString("Acreditacion", obj.optString("acreditacion", "")),
+                        semestre = obj.optInt("Semestre", obj.optInt("semestre", 0))
+                    )
+                )
             }
+
             Result.success(lista)
+
         } catch (e: Exception) {
+            android.util.Log.e("DEBUG_SICE", "ERROR PARSEANDO KARDEX", e)
             Result.failure(e)
         }
     }

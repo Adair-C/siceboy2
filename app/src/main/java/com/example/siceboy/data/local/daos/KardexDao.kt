@@ -10,9 +10,6 @@ interface KardexDao {
     @Query("SELECT * FROM kardex ORDER BY semestre ASC")
     fun getKardexFlow(): Flow<List<KardexEntity>>
 
-    @Query("SELECT * FROM kardex ORDER BY semestre ASC")
-    suspend fun getKardexLocal(): List<KardexEntity>
-
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertKardex(materias: List<KardexEntity>)
 

@@ -1,14 +1,21 @@
 package com.example.siceboy.viewmodels
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.siceboy.data.repository.AlumnoRepository
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.example.siceboy.sync.SyncEnqueuer
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.firstOrNull
+import java.util.UUID
 
 data class AuthUiState(
     val loading: Boolean = false,
@@ -17,42 +24,87 @@ data class AuthUiState(
 )
 
 class AuthViewModel(
-    private val repository: AlumnoRepository
+    private val appContext: Context
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
 
-    fun login(matricula: String, password: String) {
-        // Evitar múltiples clics mientras carga
-        if (_state.value.loading) return
+    private val _fetchWorkId = MutableStateFlow<UUID?>(null)
 
-        _state.update { it.copy(loading = true, error = null) }
+    val fetchWorkInfo: StateFlow<WorkInfo?> =
+        _fetchWorkId
+            .filterNotNull()
+            .flatMapLatest { id ->
+                WorkManager.getInstance(appContext).getWorkInfoByIdFlow(id)
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    init {
         viewModelScope.launch {
-            try {
-                // 1. Intentamos el login (ALUMNO es el tipo por defecto en SICENET)
-                val res = repository.login(matricula, password, "ALUMNO")
+            fetchWorkInfo.collect { info ->
+                when (info?.state) {
+                    WorkInfo.State.RUNNING,
+                    WorkInfo.State.ENQUEUED -> {
+                        _state.update { it.copy(loading = true, error = null) }
+                    }
 
-                res.onSuccess {
-                    // 2. Login exitoso -> Intentamos precargar el perfil en Room
-                    // Ignoramos el resultado del perfil porque lo importante es que el login pasó
-                    repository.getPerfil().firstOrNull()
+                    WorkInfo.State.SUCCEEDED -> {
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                error = null,
+                                loggedIn = true
+                            )
+                        }
+                    }
 
-                    _state.update { it.copy(loading = false, loggedIn = true) }
-                }.onFailure { error ->
-                    _state.update { it.copy(
-                        loading = false,
-                        error = error.message ?: "Credenciales incorrectas"
-                    )}
+                    WorkInfo.State.FAILED -> {
+                        val msg = info.outputData.getString("errorMsg")
+                            ?: "No se pudo iniciar sesión"
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                error = msg,
+                                loggedIn = false
+                            )
+                        }
+                    }
+
+                    WorkInfo.State.CANCELLED -> {
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                error = "Proceso cancelado",
+                                loggedIn = false
+                            )
+                        }
+                    }
+
+                    else -> Unit
                 }
-            } catch (e: Exception) {
-                _state.update { it.copy(
-                    loading = false,
-                    error = "Error de conexión: ${e.localizedMessage ?: "Servidor no disponible"}"
-                )}
+
+                // También leer progress por si el worker entra en retry
+                val progressMsg = info?.progress?.getString("errorMsg")
+                if (!progressMsg.isNullOrBlank()) {
+                    _state.update { it.copy(error = progressMsg) }
+                }
             }
         }
+    }
+
+    fun login(matricula: String, password: String) {
+        if (_state.value.loading) return
+
+        _state.update { it.copy(loading = true, error = null, loggedIn = false) }
+
+        val fetchId = SyncEnqueuer.enqueueLoginSync(
+            context = appContext,
+            matricula = matricula,
+            password = password,
+            tipo = "ALUMNO"
+        )
+        _fetchWorkId.value = fetchId
     }
 
     fun clearError() {
